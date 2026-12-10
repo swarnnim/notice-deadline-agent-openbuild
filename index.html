@@ -1,0 +1,76 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Notice-to-Deadline Agent — AI OpenBuild demo</title>
+<style>
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0;background:#0f172a;color:#e2e8f0}
+.wrap{max-width:980px;margin:0 auto;padding:28px 18px 60px}
+h1{font-size:28px;margin:0 0 6px} .sub{color:#94a3b8;margin:0 0 20px}
+.card{background:#1e293b;border:1px solid #334155;border-radius:14px;padding:18px;margin:14px 0}
+textarea{width:100%;min-height:170px;background:#0b1220;color:#e2e8f0;border:1px solid #334155;border-radius:10px;padding:12px;box-sizing:border-box}
+input,select{background:#0b1220;color:#e2e8f0;border:1px solid #334155;border-radius:8px;padding:9px}
+button{background:#38bdf8;color:#082f49;border:0;border-radius:10px;padding:11px 18px;font-weight:700;cursor:pointer}
+button.secondary{background:#334155;color:#e2e8f0}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.badge{display:inline-block;background:#164e63;color:#a5f3fc;border-radius:999px;padding:3px 10px;font-size:12px;margin-right:6px}
+.risk{color:#fca5a5}.ok{color:#86efac} pre{white-space:pre-wrap;background:#0b1220;padding:14px;border-radius:10px;overflow:auto}
+h2{font-size:18px;margin:4px 0 10px} li{margin:5px 0} .small{color:#94a3b8;font-size:13px}
+</style></head><body><div class="wrap">
+<h1>Notice-to-Deadline Agent</h1>
+<p class="sub">Paste any student notice — hackathon, scholarship, exam, internship. Get the deadline, eligibility, fee, documents, next actions and risk flags in seconds. Runs fully in your browser: no API key, no cost, nothing leaves this page.</p>
+<div class="card"><h2>1 · Paste a notice</h2>
+<textarea id="notice">AI OpenBuild Student Hackathon
+Build anything with AI. Solo builders and student teams of up to five are welcome.
+Students above the age of majority may enter. Submission deadline: December 10, 2026 at 11:45 PM EST.
+Registration is free. Submit a working prototype, screenshots and a short video walkthrough on Devpost.
+Include your GitHub repository link and a presentation deck.</textarea>
+<div class="row"><label>Your profile <input id="profile" value="diploma student" size="18"></label>
+<button id="run">Build my action plan</button><button class="secondary" id="sample2">Try a scholarship notice</button></div>
+<p class="small">AI method: extractive NLP — sentence scoring, date/fee/eligibility extraction with context windows, action-intent classification, and risk heuristics. The tested Python engine in the repo is the reference implementation; this page mirrors it.</p></div>
+<div class="card" id="out" hidden><h2>2 · Your action plan</h2><div id="plan"></div>
+<div class="row"><button class="secondary" id="dl">Download calendar file (.ics)</button><button class="secondary" id="cp">Copy plan as Markdown</button></div></div>
+<div class="card"><h2>Why this exists</h2><p>Students miss opportunities not from lack of skill but from buried deadlines, hidden fees and eligibility fine print. This agent reads the notice the way a careful friend would — then hands you a checklist and a calendar reminder. Always verify dates and fees on the official page.</p>
+<p class="small">Built by Swarnnim Agnihotri for AI OpenBuild (Dec 2026). Event-period work: this agent, its tests and this demo. Pre-existing: the author's earlier deadline-tracking workflow concept and general Python utilities.</p></div>
+</div><script>
+const MONTHS={jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
+const DOCS=["id card","identity","aadhaar","passport","resume","cv","transcript","certificate","photo","photograph","marksheet","bonafide","pan card","bank","portfolio","github","video","deck","presentation","abstract","proposal"];
+const ELIG=["student","diploma","b.tech","btech","bachelor","undergraduate","postgraduate","graduate","age","majority","team of","solo","india","citizen","college","university","enrolled"];
+const VERBS={apply:"Apply / register",register:"Apply / register",submit:"Submit entry",upload:"Upload documents",pay:"Pay fee",fill:"Fill form",attend:"Attend session",verify:"Verify identity/details",download:"Download document"};
+function sentences(t){return t.split(/(?<=[.!?])\s+|\n+/).map(s=>s.trim().replace(/^[-*•\s]+/,"")).filter(s=>s.length>12)}
+function parseDates(t){const out=[];const push=(y,m,d,raw,idx)=>{const dt=new Date(Date.UTC(y,m,d));if(isNaN(dt))return;const ctx=t.slice(Math.max(0,idx-90),idx+raw.length+90);out.push({date:dt.toISOString().slice(0,10),raw,deadline:/(deadline|last date|submit|submission|close|closing|apply by|register by|due|ends?)/i.test(ctx),days:Math.round((dt-new Date(new Date().toISOString().slice(0,10)))/864e5)})};
+ let m;const r1=/\b(\d{1,2})\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+(\d{4})\b/gi;while(m=r1.exec(t))push(+m[3],MONTHS[m[2].toLowerCase()],+m[1],m[0],m.index);
+ const r2=/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+(\d{1,2}),?\s+(\d{4})\b/gi;while(m=r2.exec(t))push(+m[3],MONTHS[m[1].toLowerCase()],+m[2],m[0],m.index);
+ const r3=/\b(\d{1,2})[/-](\d{1,2})[/-](\d{4})\b/g;while(m=r3.exec(t))push(+m[3],+m[2]-1,+m[1],m[0],m.index);
+ const r4=/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/g;while(m=r4.exec(t))push(+m[1],+m[2]-1,+m[3],m[0],m.index);
+ return out.sort((a,b)=>a.date.localeCompare(b.date))}
+let lastPlan=null;
+function analyze(){const t=document.getElementById('notice').value,prof=document.getElementById('profile').value.toLowerCase(),low=t.toLowerCase();
+ const ss=sentences(t);const dates=parseDates(t);const fut=dates.filter(d=>d.days>=0);const dl=(fut.filter(d=>d.deadline).pop()||fut.pop()||null);
+ const fees=[...t.matchAll(/(?:₹|rs\.?|inr|\$|usd)\s*([\d,]+(?:\.\d+)?)/gi)].map(x=>x[1]);
+ const fee=(/\b(free|no fee|no cost)\b/i.test(t)&&!fees.some(f=>parseFloat(f.replace(/,/g,""))>0))?"Free (stated in notice)":(fees.length?[...new Set(fees)].join(" / ")+" (currency as stated)":"not stated");
+ const elig=ss.filter(s=>ELIG.some(k=>s.toLowerCase().includes(k))).slice(0,5);
+ const docs=DOCS.filter(k=>low.includes(k));
+ const acts=[];for(const s of ss){for(const v in VERBS){if(new RegExp("\\b"+v+"\\b","i").test(s)){acts.push(VERBS[v]+": "+s.slice(0,140));break}}}
+ const risks=[];if(!dates.length)risks.push("No explicit date found — confirm the deadline on the official page before starting work.");
+ if(dl&&dl.days<=2)risks.push("Urgent: primary deadline is in "+dl.days+" day(s). Submit a safe version first, then improve.");
+ if(fees.some(f=>parseFloat(f.replace(/,/g,""))>0))risks.push("A fee is mentioned. Verify it on the official payment page; never pay via a link in an unsolicited message.");
+ if(prof.includes("diploma")&&(/b\.tech|btech|bachelor/.test(low))&&!low.includes("diploma"))risks.push("Eligibility risk: notice mentions B.Tech/Bachelor's but not diploma — confirm diploma eligibility with the organizer before investing time.");
+ if(!docs.length)risks.push("No required documents were detected — re-check the official form for uploads.");
+ const title=(t.split("\n").find(x=>x.trim())||"Untitled notice").slice(0,110);
+ lastPlan={title,dl,fee,elig,docs,acts:acts.slice(0,8),risks,dates};
+ const esc=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+ document.getElementById('plan').innerHTML=
+ `<p><span class="badge">${dl?("Deadline: "+dl.date+" ("+dl.days+" days left)"):"No deadline found"}</span><span class="badge">Fee: ${esc(fee)}</span></p>
+ <h3>Dates found</h3><ul>${dates.map(d=>`<li>${d.date} — “${esc(d.raw)}”${d.deadline?" (deadline context)":""}</li>`).join("")||"<li>none</li>"}</ul>
+ <h3>Eligibility signals</h3><ul>${elig.map(s=>`<li>${esc(s)}</li>`).join("")||"<li>none detected</li>"}</ul>
+ <h3>Documents / evidence mentioned</h3><ul>${docs.map(d=>`<li>${d}</li>`).join("")||"<li>none detected</li>"}</ul>
+ <h3>Next actions</h3><ol>${lastPlan.acts.map(a=>`<li>${esc(a)}</li>`).join("")||"<li>Read the full notice and confirm the submission route</li>"}</ol>
+ <h3>Risks &amp; checks</h3><ul>${risks.map(r=>`<li class="risk">${esc(r)}</li>`).join("")||'<li class="ok">none flagged</li>'}</ul>`;
+ document.getElementById('out').hidden=false;document.getElementById('out').scrollIntoView({behavior:"smooth"})}
+document.getElementById('run').onclick=analyze;
+document.getElementById('sample2').onclick=()=>{document.getElementById('notice').value=`Merit Scholarship 2027
+Applications close on 15/01/2027. B.Tech students enrolled in a recognised university can apply.
+Application fee Rs. 500. Upload your marksheet, bonafide certificate and a recent photograph.
+Shortlisted candidates will attend an interview in February 2027.`;analyze()};
+document.getElementById('dl').onclick=()=>{if(!lastPlan||!lastPlan.dl)return alert("Run the agent on a notice with a date first.");const d=lastPlan.dl.date.replace(/-/g,"");const ics=`BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:${d}@notice-agent\r\nDTSTART;VALUE=DATE:${d}\r\nSUMMARY:Deadline - ${lastPlan.title}\r\nBEGIN:VALARM\r\nTRIGGER:-P1D\r\nACTION:DISPLAY\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR`;const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([ics],{type:"text/calendar"}));a.download="deadline.ics";a.click()};
+document.getElementById('cp').onclick=()=>{if(!lastPlan)return;const md=`# Action plan: ${lastPlan.title}\n\nDeadline: ${lastPlan.dl?lastPlan.dl.date:"not found"}\nFee: ${lastPlan.fee}\n\n## Next actions\n${lastPlan.acts.map((a,i)=>(i+1)+". "+a).join("\n")}\n\n## Risks\n${lastPlan.risks.map(r=>"- "+r).join("\n")}`;navigator.clipboard.writeText(md);alert("Plan copied as Markdown.")};
+analyze();
+</script></body></html>

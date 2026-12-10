@@ -1,0 +1,5 @@
+AI OpenBuild Student Hackathon
+Build anything with AI. Solo builders and student teams of up to five are welcome.
+Students above the age of majority may enter. Submission deadline: December 10, 2026 at 11:45 PM EST.
+Registration is free. Submit a working prototype, screenshots and a short video walkthrough on Devpost.
+Include your GitHub repository link and a presentation deck.

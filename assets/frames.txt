@@ -1,0 +1,9 @@
+file 'screenshot-0-overview.png'
+duration 5
+file 'screenshot-1-action-plan.png'
+duration 5
+file 'screenshot-2-risk-flags.png'
+duration 5
+file 'screenshot-3-tests.png'
+duration 5
+file 'screenshot-3-tests.png'
